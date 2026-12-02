@@ -182,7 +182,7 @@ class ProjectMixin:
             for key,meta in binding.get('parameters',{}).items():
                 if d['kind'] in ('NMOS','PMOS') and key in ('w','l'):continue
                 edit=QLineEdit(str(d.get('model_params',{}).get(key,meta['default'])));edit.setAccessibleName('PDK parameter '+key);edit.textEdited.connect(self.inspector_changed);section.form.addRow(key,edit);self.form_fields['modelparam:'+key]=edit
-                edit.setPlaceholderText(str(meta['default']));edit.setToolTip('Blank restores the PDK default: '+str(meta['default']))
+                edit.setPlaceholderText(str(meta['default']));edit.setToolTip('Blank restores the PDK default: '+str(meta['default'])+('\nChoices: '+', '.join(meta['choices']) if meta.get('choices') else ''))
             effective=QLabel();effective.setWordWrap(True);effective.setAccessibleName('Resolved PDK parameter values');effective.setTextInteractionFlags(Qt.TextSelectableByMouse);section.form.addRow('Resolved values',effective)
             fields={k:w for k,w in self.form_fields.items() if k.startswith('modelparam:') or k in ('param:w','param:l')}
             for key,rule in binding.get('parameters',{}).items():
@@ -203,7 +203,11 @@ class ProjectMixin:
                         if key.startswith('param:'):candidate['params'][key[6:]]=raw
                         elif raw:candidate.setdefault('model_params',{})[key[11:]]=raw
                         else:candidate.setdefault('model_params',{}).pop(key[11:],None)
-                    effective.setText('\n'.join(row['name']+' = '+format(row['value'],'.9g')+' '+row['unit'] for row in parameter_details(binding,candidate)))
+                    def shown(row):
+                        # Named choices (a photonic orientation, yes/no) read better than their codes.
+                        names={v:k for k,v in binding['parameters'][row['name']].get('choices',{}).items()}
+                        return names[row['value']] if row['value'] in names else format(row['value'],'.9g')+' '+row['unit']
+                    effective.setText('\n'.join(row['name']+' = '+shown(row) for row in parameter_details(binding,candidate)))
                 except (ValueError,ArithmeticError,SyntaxError) as exc:effective.setText('Cannot apply: '+str(exc))
             for edit in fields.values():edit.textChanged.connect(preview_parameters)
             preview_parameters()
@@ -317,7 +321,7 @@ class ProjectMixin:
             from .pdk_import import FAMILIES
             for family,data in FAMILIES.items():
                 if family not in families:
-                    it=QListWidgetItem(data['name']+'\nNot registered · select its local installation folder');it.setData(Qt.UserRole,None);it.setToolTip(data['docs']);items.addItem(it)
+                    it=QListWidgetItem(data['name']+'\nNot registered · select its local '+('process folder ('+data['folder_hint']+')' if data.get('folder_hint') else 'installation folder'));it.setData(Qt.UserRole,None);it.setToolTip(data['docs']);items.addItem(it)
             items.setCurrentRow(0)
         def selected(*args):
             it=items.currentItem();key=it.data(Qt.UserRole) if it else None
@@ -331,7 +335,7 @@ class ProjectMixin:
             for button in buttons:button.setEnabled(not busy)
             dlg.setProperty('scanning',busy)
         def register():
-            path=QFileDialog.getExistingDirectory(dlg,'Select a stock PDK folder (contains libs.tech)')
+            path=QFileDialog.getExistingDirectory(dlg,'Select a stock PDK folder (contains libs.tech) or a CORNERSTONE process folder (gds_ref_<process>)')
             if not path:return
             set_busy(True);state.setText('Scanning PDK…');thread=PDKScanThread(self.pdk_registry,path,dlg);dlg.scan_thread=thread;self._pdk_scan=thread;thread.progress.connect(state.setText)
             thread.succeeded.connect(lambda key:(state.setText('Registered '+key),fill()));thread.failed.connect(state.setText);thread.finished.connect(lambda:set_busy(False));thread.start()

@@ -657,7 +657,38 @@ class Studio(DigitalMixin,LiveCollaborationMixin,CollaborationMixin,Interoperabi
         experiment = getattr(self, '_mixed_signal_dialog', None)
         if experiment and experiment.project_id == self.project['id'] and not experiment.resolve_draft():
             return False
+        photonics = getattr(self, '_photonics', None)
+        if photonics and not photonics.maybe_save():  # editor text and option fields not yet in the project
+            return False
         return super().maybe_save()
+
+    def refresh(self, fit=False):
+        super().refresh(fit)
+        from .photonics_ui import decorate_design_tree
+        decorate_design_tree(self)  # photonic cells' views in the Design hierarchy
+        photonics = getattr(self, '_photonics', None)
+        if photonics: photonics.studio_refreshed()
+
+    def tree_clicked(self, item, col=0):
+        from .photonics_ui import design_tree_clicked
+        if design_tree_clicked(self, item): return  # a photonic view opens Photonics Design
+        return super().tree_clicked(item, col)
+
+    def build_inspector(self):
+        result = super().build_inspector()
+        from .photonics_ui import inspector_section
+        inspector_section(self)  # a photonic cell's views when it is open with nothing selected
+        return result
+
+    def undo(self):
+        photonics = getattr(self, '_photonics', None)
+        if photonics and not photonics.maybe_save(): return
+        return super().undo()
+
+    def redo(self):
+        photonics = getattr(self, '_photonics', None)
+        if photonics and not photonics.maybe_save(): return
+        return super().redo()
 
     def apply_theme(self):
         super().apply_theme()
@@ -665,8 +696,11 @@ class Studio(DigitalMixin,LiveCollaborationMixin,CollaborationMixin,Interoperabi
         if hub:hub.apply_theme()
 
     def set_project(self,project,path=None):
+        photonics=getattr(self,'_photonics',None)
+        if photonics and not photonics.before_project_switch():return False
         result=super().set_project(project,path)
         if result is False:return False
+        if photonics:photonics.project_switched()
         hub=getattr(self,'_student_hub',None)
         if hub:
             hub.guide.update_run_state()

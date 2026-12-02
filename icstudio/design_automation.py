@@ -79,10 +79,14 @@ def inspect(project, instance_path=(), root_cell_id=None):
             if d['kind'] == 'X':
                 parents[d['cell']].append({'cell_id': c['id'], 'device_id': d['id'], 'name': d['name']})
     cells = []
+    from .photonics import photonic_cells
+    photonic = {c['id'] for c in photonic_cells(p)}
     for c in p['cells']:
         cells.append({'id': c['id'], 'name': c['name'], 'ports': c['ports'],
                       'parameters': c.get('parameters', {}), 'parents': parents[c['id']],
-                      'views': ['schematic'] + (['layout'] if c['shapes'] or c.get('layout_instances') else []),
+                      'views': ['schematic'] + (['layout'] if c['shapes'] or c.get('layout_instances') else [])
+                               + (['photonic'] + ['photonic '+v.lower() for v in c.get('photonic_views', {})]
+                                  if c['id'] in photonic else []),
                       'devices': len(c['devices']), 'shapes': len(c['shapes'])})
     devices = []
     for d in active['devices']:

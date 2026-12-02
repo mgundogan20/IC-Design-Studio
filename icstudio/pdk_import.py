@@ -11,6 +11,9 @@ FAMILIES = {
  'sky130': {'name':'SkyWater SKY130', 'docs':'https://skywater-pdk.readthedocs.io/en/main/', 'root':'sky130A'},
  'gf180mcu': {'name':'GlobalFoundries GF180MCU', 'docs':'https://gf180mcu-pdk.readthedocs.io/en/latest/', 'root':'gf180mcuD'},
  'ihp-sg13g2': {'name':'IHP SG13G2', 'docs':'https://ihp-open-pdk-docs.readthedocs.io/en/latest/', 'root':'ihp-sg13g2'},
+ # Photonic: a process folder of cell_GDS_conversion (cspdk_lefdef/tests/gds_ref_<process>).
+ 'cornerstone': {'name':'CORNERSTONE photonics', 'docs':'https://gdsfactory.github.io/cspdk/', 'root':'cornerstone-si220',
+                 'photonic':True, 'folder_hint':'cspdk_lefdef/tests/gds_ref_<process>'},
 }
 
 
@@ -20,10 +23,13 @@ def template_values(text):
 
 
 def detect_root(path):
+    from .cornerstone import detect, LEFDEF
+    hit = detect(path)
+    if hit:return hit[0]/LEFDEF.format(p=hit[1]),'cornerstone'
     root = Path(path).resolve()
     candidates = [root] + [root/n for n in ('sky130A','sky130B','gf180mcuA','gf180mcuB','gf180mcuC','gf180mcuD','ihp-sg13g2') if (root/n).is_dir()]
     valid = [p for p in candidates if (p/'libs.tech').is_dir()]
-    if len(valid)!=1: raise ValueError('Select one PDK variant folder containing libs.tech (for example sky130A, gf180mcuD or ihp-sg13g2).')
+    if len(valid)!=1: raise ValueError('Select one PDK variant folder containing libs.tech (for example sky130A, gf180mcuD or ihp-sg13g2), or a CORNERSTONE process folder (cspdk_lefdef/tests/gds_ref_<process>).')
     root=valid[0]
     if (root/'libs.tech/ngspice/sky130.lib.spice').exists(): family='sky130'
     elif (root/'libs.tech/ngspice/sm141064.ngspice').exists(): family='gf180mcu'
@@ -32,20 +38,25 @@ def detect_root(path):
     return root,family
 
 
+def read_lyp(file):
+    """Numeric layers of one KLayout .lyp layer map."""
+    layers=[]; pairs=set(); names=set()
+    for node in ElementTree.parse(file).getroot().iter():
+        source=node.findtext('source','');m=re.match(r'^(\d+)/(\d+)(?:@.*)?$',source)
+        if not m or (int(m[1]),int(m[2])) in pairs:continue
+        raw=node.findtext('name','layer_'+m[1]+'_'+m[2]).split(' - ')[0]
+        name=re.sub(r'[^A-Za-z0-9_.$-]','_',raw)[:55]
+        if not name or not re.match('[A-Za-z_]',name):name='layer_'+name
+        if name in names:name+='_'+m[1]+'_'+m[2]
+        color=node.findtext('fill-color','#68a6f4')
+        if not re.fullmatch('#[0-9a-fA-F]{6}',color):color='#68a6f4'
+        layers.append(dict(name=name,gds=int(m[1]),datatype=int(m[2]),color=color,width=0,space=0));pairs.add((int(m[1]),int(m[2])));names.add(name)
+    return layers
+
+
 def layer_table(root):
     files=sorted((root/'libs.tech/klayout').rglob('*.lyp'))
-    layers=[]; pairs=set(); names=set()
-    for file in files[:1]:
-        for node in ElementTree.parse(file).getroot().iter():
-            source=node.findtext('source','');m=re.match(r'^(\d+)/(\d+)(?:@.*)?$',source)
-            if not m or (int(m[1]),int(m[2])) in pairs:continue
-            raw=node.findtext('name','layer_'+m[1]+'_'+m[2]).split(' - ')[0]
-            name=re.sub(r'[^A-Za-z0-9_.$-]','_',raw)[:55]
-            if not name or not re.match('[A-Za-z_]',name):name='layer_'+name
-            if name in names:name+='_'+m[1]+'_'+m[2]
-            color=node.findtext('fill-color','#68a6f4')
-            if not re.fullmatch('#[0-9a-fA-F]{6}',color):color='#68a6f4'
-            layers.append(dict(name=name,gds=int(m[1]),datatype=int(m[2]),color=color,width=0,space=0));pairs.add((int(m[1]),int(m[2])));names.add(name)
+    layers=read_lyp(files[0]) if files else []
     if not layers:raise ValueError('No numeric KLayout .lyp layer map was found under libs.tech/klayout.')
     return layers,files[:1]
 
@@ -75,7 +86,11 @@ def library_sections(path):
 
 
 def scan_local(path, progress=lambda message: None):
-    root,family=detect_root(path);progress('Reading technology and model libraries…')
+    root,family=detect_root(path)
+    if family=='cornerstone':
+        from .cornerstone import scan
+        return scan(root,progress)
+    progress('Reading technology and model libraries…')
     ng=root/'libs.tech/ngspice';includes=[]
     if family=='sky130': masters=[ng/'sky130.lib.spice'];nominal='tt'
     elif family=='gf180mcu':

@@ -87,6 +87,8 @@ class Scripts(unittest.TestCase):
         self.assertIn("\"$PY\" verilog2yml.py '/mnt/c/Work Dir/d.v' --lefdef ../cells --out out.yml", script)
         self.assertIn('--cell-halo 20.0 --util 0.045', script); self.assertNotIn('--halo ', script)
         self.assertIn('--halo 50.0', flow.netlist_script(self.s, 'd.v', 'c', 'o', halo=50))
+        self.assertNotIn('--auto-orient', script)
+        self.assertTrue(flow.netlist_script(self.s, 'd.v', 'c', 'o', auto_orient=True).endswith(' --auto-orient'))
         with self.assertRaises(ValueError): flow.netlist_script(self.s, '', 'x', 'y')
         self.bash_ok(script); self.bash_ok(flow.check_script(self.s))
 

@@ -99,7 +99,7 @@ def _split(text):
 
 
 def netlist_script(settings, verilog, lefdef, out, halo=None, port_halo=0.0, cell_halo=0.0,
-                   util=0.3, aspect=3.0, gap=20.0):
+                   util=0.3, aspect=3.0, gap=20.0, auto_orient=False):
     if not str(verilog).strip() or not str(lefdef).strip() or not str(out).strip():
         raise ValueError('Choose the Verilog file, the cell library (ports.json) folder and the output YAML.')
     args = ['verilog2yml.py', _q(verilog), '--lefdef', _q(lefdef), '--out', _q(out)]
@@ -107,6 +107,8 @@ def netlist_script(settings, verilog, lefdef, out, halo=None, port_halo=0.0, cel
         args += ['--halo', repr(float(halo))]
     args += ['--port-halo', repr(float(port_halo)), '--cell-halo', repr(float(cell_halo)),
              '--util', repr(float(util)), '--aspect', repr(float(aspect)), '--gap', repr(float(gap))]
+    if auto_orient:
+        args.append('--auto-orient')  # Apollo keeps the orientation it is given
     return _prelude(settings)+'\n"$PY" '+' '.join(args)
 
 

@@ -208,6 +208,8 @@ def validate(p):
     validate_digital(p)
     from .mixed_signal import validate_project as validate_mixed_signal
     validate_mixed_signal(p)
+    from .photonics import validate_project as validate_photonics
+    validate_photonics(p)
     # validate_wiring already rebuilt every master above. Reuse that state for
     # hierarchy checks instead of repeatedly copying and rebuilding each master
     # for every possible root. The cache lives only within this validation.
