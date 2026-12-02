@@ -685,12 +685,15 @@ class Studio(DigitalMixin,LiveCollaborationMixin,CollaborationMixin,Interoperabi
                 self.error('The lesson reflection could not be saved. Keep this window open and retry.\n'+str(exc))
                 event.ignore();return
         tabs=getattr(self,'app_workspaces',None)
-        was_hub=tabs is not None and tabs.currentIndex()==1
+        other=tabs.currentIndex() if tabs is not None and tabs.currentIndex()!=0 else 0
+        photonics=getattr(self,'_photonics',None)
+        if photonics and not photonics.can_close():
+            event.ignore();return
         # Persist the design's panel arrangement, not the temporary empty
-        # arrangement used while the learning page occupies the window.
-        if was_hub:self.show_design_workspace()
+        # arrangement used while the learning or Photonics Design page occupies the window.
+        if other:self.show_design_workspace()
         super().closeEvent(event)
-        if was_hub and not event.isAccepted():tabs.setCurrentIndex(1)
+        if other and not event.isAccepted():tabs.setCurrentIndex(other)
 
     def __init__(self,*args,**kwargs):
         super().__init__(*args,**kwargs)
@@ -712,6 +715,8 @@ class Studio(DigitalMixin,LiveCollaborationMixin,CollaborationMixin,Interoperabi
         install_student_hub(self)
         from .app_workspaces import install as install_app_workspaces
         install_app_workspaces(self)
+        from .photonics_ui import install as install_photonics
+        install_photonics(self)
         from .project_versions_ui import install as install_versions
         install_versions(self)
         self.reindex_commands()

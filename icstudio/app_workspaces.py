@@ -1,4 +1,4 @@
-"""Persistent Design / Student Hub tabs around the circuit and RTL editors."""
+"""Persistent Design / Student Hub / Photonics Design tabs around the circuit and RTL editors."""
 from PySide6.QtCore import QSize
 from PySide6.QtWidgets import QTabWidget, QWidget, QVBoxLayout, QDockWidget, QDialog
 from shiboken6 import isValid
@@ -7,6 +7,8 @@ from .window_geometry import keep_visible
 
 
 class AppWorkspaces(QTabWidget):
+    DESIGN, HUB, PHOTONICS = 0, 1, 2
+
     def __init__(self, studio):
         super().__init__(studio)
         self.studio = studio
@@ -18,6 +20,9 @@ class AppWorkspaces(QTabWidget):
         layout = QVBoxLayout(self.student_page)
         layout.setContentsMargins(0, 0, 0, 0)
         self.addTab(self.student_page, 'Student Hub')
+        self.photonics_page = QWidget()
+        QVBoxLayout(self.photonics_page).setContentsMargins(0, 0, 0, 0)
+        self.addTab(self.photonics_page, 'Photonics Design')
         self.panels = []
         self.dialogs = []
         self.currentChanged.connect(self.switched)
@@ -48,9 +53,18 @@ class AppWorkspaces(QTabWidget):
             self.studio.task_menus['View'].addAction(hub.guide.toggleViewAction())
         return hub
 
+    def photonics(self):
+        page = getattr(self.studio, '_photonics', None)
+        if page is None:
+            from .photonics_ui import PhotonicsWorkspace
+            page = PhotonicsWorkspace(self.studio)
+            self.studio._photonics = page
+            self.photonics_page.layout().addWidget(page)
+        return page
+
     def switched(self, index):
         s = self.studio
-        if index == 1:
+        if index == self.HUB:
             hub = self.hub()
             try:
                 hub.reload_progress()
@@ -60,6 +74,11 @@ class AppWorkspaces(QTabWidget):
                 from .student_hub_ui import feedback
                 feedback(hub.status, str(exc), True)
             hub.fill()
+        elif index == self.PHOTONICS:
+            page = self.photonics()
+        if index != self.DESIGN and not hasattr(self, 'design_minimum'):
+            # Leaving Design: hide its docks, toolbar and dialogs once, and
+            # restore them when Design is shown again.
             # Display fitting may clamp the current minimum to a small screen.
             # Preserve the requested Design minimum, and fit the active workspace.
             self.design_minimum = QSize(getattr(s, '_workspace_minimum_size', s.minimumSize()))
@@ -75,11 +94,15 @@ class AppWorkspaces(QTabWidget):
                 panel.hide()
             s.toolbar.hide()
             keep_visible(s)
+        if index == self.HUB:
             hub.show()
             hub.search.setFocus()
+        elif index == self.PHOTONICS:
+            page.show()
         else:
             if hasattr(self, 'design_minimum'):
                 s._workspace_minimum_size = QSize(self.design_minimum)
+                del self.design_minimum
             for panel, visible in self.panels:
                 if isValid(panel):
                     panel.setVisible(visible)
